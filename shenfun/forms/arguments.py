@@ -2,7 +2,7 @@ from numbers import Number, Integral
 from itertools import product
 from collections import defaultdict
 import copy
-from scipy.special import sph_harm, erf, airy, jn, gammaln
+from scipy.special import sph_harm_y, erf, airy, jn, gammaln
 import numpy as np
 import sympy as sp
 from shenfun.config import config
@@ -15,7 +15,7 @@ __all__ = ('Expr', 'BasisFunction', 'TestFunction', 'TrialFunction', 'Function',
 
 # Define some special functions required for spherical harmonics
 cot = lambda x: 1/np.tan(x)
-Ynm = lambda n, m, x, y : sph_harm(m, n, y, x)
+Ynm = sph_harm_y
 airyai = lambda x: airy(x)[0]
 besselj = jn
 

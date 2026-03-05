@@ -57,3 +57,5 @@ shenfun/optimization/*.cpp
 shenfun/optimization/*.so
 
 docs/demos/mekit17/shenfun.tex
+
+*.egg-info/

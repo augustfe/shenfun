@@ -1,7 +1,7 @@
-VERSION=$(shell python -c "import shenfun; print(shenfun.__version__)")
+VERSION=$(shell uv run python -c "import shenfun; print(shenfun.__version__)")
 
 default:
-	python setup.py build_ext -i
+	uv build
 
 tag:
 	git tag $(VERSION)
