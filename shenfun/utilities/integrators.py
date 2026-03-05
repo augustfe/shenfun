@@ -39,18 +39,44 @@ Note
 as they assume all matrices are diagonal.
 
 """
+
 import copy
 import types
+
 import numpy as np
 
-from shenfun import Function, TPMatrix, TrialFunction, TestFunction,\
-    inner, la, Expr, CompositeSpace, BlockMatrix, SparseMatrix, \
-    get_simplified_tpmatrices, ScipyMatrix, Inner, SpectralMatrix
+from shenfun import (
+    BlockMatrix,
+    CompositeSpace,
+    Expr,
+    Function,
+    Inner,
+    ScipyMatrix,
+    SparseMatrix,
+    SpectralMatrix,
+    TestFunction,
+    TPMatrix,
+    TrialFunction,
+    get_simplified_tpmatrices,
+    inner,
+    la,
+)
 
-__all__ = ('IRK3', 'BackwardEuler', 'RK4', 'ETDRK4', 'ETD',
-           'IMEXRK3', 'IMEXRK011', 'IMEXRK111', 'IMEXRK222', 'IMEXRK443')
+__all__ = (
+    "IRK3",
+    "BackwardEuler",
+    "RK4",
+    "ETDRK4",
+    "ETD",
+    "IMEXRK3",
+    "IMEXRK011",
+    "IMEXRK111",
+    "IMEXRK222",
+    "IMEXRK443",
+)
 
-#pylint: disable=unused-variable
+# pylint: disable=unused-variable
+
 
 class IntegratorBase:
     """Abstract base class for integrators
@@ -69,12 +95,8 @@ class IntegratorBase:
 
     """
 
-    def __init__(self, T,
-                 L=None,
-                 N=None,
-                 update=None,
-                 **params):
-        _p = {'dt': 0}
+    def __init__(self, T, L=None, N=None, update=None, **params):
+        _p = {"dt": 0}
         _p.update(params)
         self.params = _p
         self.T = T
@@ -84,7 +106,7 @@ class IntegratorBase:
             self.NonlinearRHS = types.MethodType(N, self)
         if update is not None:
             self.update = types.MethodType(update, self)
-        
+
     def update(self, u, u_hat, t, tstep, **par):
         pass
 
@@ -131,30 +153,29 @@ class IRK3(IntegratorBase):
             Any relevant keyword arguments
 
     """
-    def __init__(self, T,
-                 L=None,
-                 N=None,
-                 update=None,
-                 **params):
+
+    def __init__(self, T, L=None, N=None, update=None, **params):
         IntegratorBase.__init__(self, T, L=L, N=N, update=update, **params)
         self.dU = Function(T)
         self.dU1 = Function(T)
-        self.a = (8./15., 5./12., 3./4.)
-        self.b = (0.0, -17./60., -5./12.)
-        self.c = (0.0, 8./15., 2./3., 1)
+        self.a = (8.0 / 15.0, 5.0 / 12.0, 3.0 / 4.0)
+        self.b = (0.0, -17.0 / 60.0, -5.0 / 12.0)
+        self.c = (0.0, 8.0 / 15.0, 2.0 / 3.0, 1)
         self.solver = None
         self.bm = None
         self.rhs_mats = None
         self.w0 = Function(self.T)
         self.mask = None
-        if hasattr(T, 'get_mask_nyquist'):
+        if hasattr(T, "get_mask_nyquist"):
             self.mask = T.get_mask_nyquist()
 
     def setup(self, dt):
         if isinstance(self.T, CompositeSpace):
-            assert self.T.tensor_rank > 0, 'IRK3 only works for tensors, not generic CompositeSpaces'
+            assert self.T.tensor_rank > 0, (
+                "IRK3 only works for tensors, not generic CompositeSpaces"
+            )
 
-        self.params['dt'] = dt
+        self.params["dt"] = dt
         u = TrialFunction(self.T)
         v = TestFunction(self.T)
 
@@ -168,7 +189,7 @@ class IRK3(IntegratorBase):
         u0 = self.LinearRHS(u)
         for rk in range(3):
             if u0:
-                mats = inner(v, u-((a[rk]+b[rk])*dt/2)*u0)
+                mats = inner(v, u - ((a[rk] + b[rk]) * dt / 2) * u0)
             else:
                 mats = inner(v, u)
             if self.T.dimensions == 1:
@@ -185,7 +206,7 @@ class IRK3(IntegratorBase):
                 self.solver.append(la.BlockMatrixSolver(mats))
 
             if u0:
-                rhs_mats = inner(v, u+((a[rk]+b[rk])*dt/2)*u0)
+                rhs_mats = inner(v, u + ((a[rk] + b[rk]) * dt / 2) * u0)
             else:
                 rhs_mats = inner(v, u)
             mat = ScipyMatrix if self.T.dimensions == 1 else BlockMatrix
@@ -194,25 +215,25 @@ class IRK3(IntegratorBase):
     def compute_rhs(self, u, u_hat, dU, dU1, rk):
         a = self.a[rk]
         b = self.b[rk]
-        dt = self.params['dt']
+        dt = self.params["dt"]
         dU = self.NonlinearRHS(u, u_hat, dU, **self.params)
         if self.mask is not None:
             dU.mask_nyquist(self.mask)
-        w1 = dU*a*dt + dU1*b*dt
+        w1 = dU * a * dt + dU1 * b * dt
         dU1[:] = dU
         if isinstance(dU, np.ndarray):
             dU[:] = w1
         return dU
 
     def solve(self, u, u_hat, dt, trange):
-        if self.solver is None or abs(self.params['dt']-dt) > 1e-12:
+        if self.solver is None or abs(self.params["dt"] - dt) > 1e-12:
             self.setup(dt)
         t, end_time = trange
         tstep = self.tstep = 0
-        while t < end_time-1e-8:
+        while t < end_time - 1e-8:
             self.tstep = tstep
             for rk in range(3):
-                self.params['ti'] = t+self.c[rk]*dt
+                self.params["ti"] = t + self.c[rk] * dt
                 dU = self.compute_rhs(u, u_hat, self.dU, self.dU1, rk)
                 dU += self.rhs_mats[rk].matvec(u_hat, self.w0)
                 u_hat = self.solver[rk](dU, u=u_hat)
@@ -223,6 +244,7 @@ class IRK3(IntegratorBase):
             tstep += 1
             self.update(u, u_hat, t, tstep, **self.params)
         return u_hat
+
 
 class BackwardEuler(IntegratorBase):
     """First order backward Euler
@@ -240,11 +262,8 @@ class BackwardEuler(IntegratorBase):
             Any relevant keyword arguments
 
     """
-    def __init__(self, T,
-                 L=None,
-                 N=None,
-                 update=None,
-                 **params):
+
+    def __init__(self, T, L=None, N=None, update=None, **params):
         IntegratorBase.__init__(self, T, L=L, N=N, update=update, **params)
         self.dU = Function(T)
         self.dU1 = Function(T)
@@ -252,17 +271,19 @@ class BackwardEuler(IntegratorBase):
         self.rhs_mats = None
         self.w0 = Function(self.T)
         self.mask = None
-        if hasattr(T, 'get_mask_nyquist'):
+        if hasattr(T, "get_mask_nyquist"):
             self.mask = T.get_mask_nyquist()
 
     def setup(self, dt):
         if isinstance(self.T, CompositeSpace):
-            assert self.T.tensor_rank > 0, 'BackwardEuler only works for tensors, not generic CompositeSpaces'
+            assert self.T.tensor_rank > 0, (
+                "BackwardEuler only works for tensors, not generic CompositeSpaces"
+            )
 
-        self.params['dt'] = dt
+        self.params["dt"] = dt
         u = TrialFunction(self.T)
         v = TestFunction(self.T)
-        mats = inner(u-dt*self.LinearRHS(u), v)
+        mats = inner(u - dt * self.LinearRHS(u), v)
         M = inner(u, v)
 
         if self.T.dimensions == 1:
@@ -282,21 +303,21 @@ class BackwardEuler(IntegratorBase):
         self.rhs_mats = BlockMatrix(M if isinstance(M, list) else [M])
 
     def compute_rhs(self, u, u_hat, dU, dU1):
-        dt = self.params['dt']
+        dt = self.params["dt"]
         dU = self.NonlinearRHS(u, u_hat, dU, **self.params)
         if self.mask:
             dU.mask_nyquist(self.mask)
-        w1 = dU*2*dt - dU1*dt
+        w1 = dU * 2 * dt - dU1 * dt
         dU1[:] = dU
         return w1
 
     def solve(self, u, u_hat, dt, trange):
-        if self.solver is None or abs(self.params['dt']-dt) > 1e-12:
+        if self.solver is None or abs(self.params["dt"] - dt) > 1e-12:
             self.setup(dt)
         t, end_time = trange
         tstep = self.tstep = 0
-        while t < end_time-1e-8:
-            self.params['ti'] = t
+        while t < end_time - 1e-8:
+            self.params["ti"] = t
             self.tstep = tstep
             dU = self.compute_rhs(u, u_hat, self.dU, self.dU1)
             dU += self.rhs_mats.matvec(u_hat, self.w0)
@@ -328,11 +349,7 @@ class ETD(IntegratorBase):
             Any relevant keyword arguments
     """
 
-    def __init__(self, T,
-                 L=None,
-                 N=None,
-                 update=None,
-                 **params):
+    def __init__(self, T, L=None, N=None, update=None, **params):
         IntegratorBase.__init__(self, T, L=L, N=N, update=update, **params)
         self.dU = Function(T)
         self.psi = None
@@ -340,7 +357,7 @@ class ETD(IntegratorBase):
 
     def setup(self, dt):
         """Set up ETD ODE solver"""
-        self.params['dt'] = dt
+        self.params["dt"] = dt
         u = TrialFunction(self.T)
         v = TestFunction(self.T)
         L = self.LinearRHS(u, **self.params)
@@ -360,13 +377,13 @@ class ETD(IntegratorBase):
             L = L.scale
 
         L = np.atleast_1d(L)
-        hL = L*dt
+        hL = L * dt
         self.ehL = np.exp(hL)
         M = 50
         psi = self.psi = np.zeros(hL.shape, dtype=float)
-        for k in range(1, M+1):
-            ll = hL+np.exp(np.pi*1j*(k-0.5)/M)
-            psi += ((np.exp(ll)-1.)/ll).real
+        for k in range(1, M + 1):
+            ll = hL + np.exp(np.pi * 1j * (k - 0.5) / M)
+            psi += ((np.exp(ll) - 1.0) / ll).real
         psi /= M
 
     def solve(self, u, u_hat, dt, trange):
@@ -383,15 +400,15 @@ class ETD(IntegratorBase):
             trange : two-tuple
                 Time and end time
         """
-        if self.psi is None or abs(self.params['dt']-dt) > 1e-12:
+        if self.psi is None or abs(self.params["dt"] - dt) > 1e-12:
             self.setup(dt)
         t, end_time = trange
         tstep = 0
-        while t < end_time-1e-8:
+        while t < end_time - 1e-8:
             t += dt
             tstep += 1
             self.dU = self.NonlinearRHS(u, u_hat, self.dU, **self.params)
-            u_hat[:] = self.ehL*u_hat + dt*self.psi*self.dU
+            u_hat[:] = self.ehL * u_hat + dt * self.psi * self.dU
             self.update(u, u_hat, t, tstep, **self.params)
         return u_hat
 
@@ -414,18 +431,15 @@ class ETDRK4(IntegratorBase):
         params : dictionary
             Any relevant keyword arguments
     """
-    def __init__(self, T,
-                 L=None,
-                 N=None,
-                 update=None,
-                 **params):
+
+    def __init__(self, T, L=None, N=None, update=None, **params):
         IntegratorBase.__init__(self, T, L=L, N=N, update=update, **params)
         self.U_hat0 = Function(T)
         self.U_hat1 = Function(T)
         self.dU = Function(T)
         self.dU0 = Function(T)
         self.V2 = Function(T)
-        self.psi = np.zeros((4,)+self.U_hat0.shape, dtype=float)
+        self.psi = np.zeros((4,) + self.U_hat0.shape, dtype=float)
         self.a = None
         self.b = [0.5, 0.5, 0.5]
         self.ehL = None
@@ -433,7 +447,7 @@ class ETDRK4(IntegratorBase):
 
     def setup(self, dt):
         """Set up ETDRK4 ODE solver"""
-        self.params['dt'] = dt
+        self.params["dt"] = dt
         u = TrialFunction(self.T)
         v = TestFunction(self.T)
         L = self.LinearRHS(u, **self.params)
@@ -456,24 +470,24 @@ class ETDRK4(IntegratorBase):
             L.simplify_diagonal_matrices()
             L = L.scale
         L = np.atleast_1d(L)
-        hL = L*dt
+        hL = L * dt
         self.ehL = np.exp(hL)
-        self.ehL_h = np.exp(hL/2.)
+        self.ehL_h = np.exp(hL / 2.0)
         M = 50
         psi = self.psi = np.zeros((4,) + hL.shape, dtype=float)
-        for k in range(1, M+1):
-            ll = hL+np.exp(np.pi*1j*(k-0.5)/M)
-            psi[0] += ((np.exp(ll)-1.)/ll).real
-            psi[1] += ((np.exp(ll)-ll-1.)/ll**2).real
-            psi[2] += ((np.exp(ll)-0.5*ll**2-ll-1.)/ll**3).real
-            ll2 = hL/2.+np.exp(np.pi*1j*(k-0.5)/M)
-            psi[3] += ((np.exp(ll2)-1.)/(ll2)).real
+        for k in range(1, M + 1):
+            ll = hL + np.exp(np.pi * 1j * (k - 0.5) / M)
+            psi[0] += ((np.exp(ll) - 1.0) / ll).real
+            psi[1] += ((np.exp(ll) - ll - 1.0) / ll**2).real
+            psi[2] += ((np.exp(ll) - 0.5 * ll**2 - ll - 1.0) / ll**3).real
+            ll2 = hL / 2.0 + np.exp(np.pi * 1j * (k - 0.5) / M)
+            psi[3] += ((np.exp(ll2) - 1.0) / (ll2)).real
 
         psi /= M
-        a = [psi[0]-3*psi[1]+4*psi[2]]
-        a.append(2*psi[1]-4*psi[2])
-        a.append(2*psi[1]-4*psi[2])
-        a.append(-psi[1]+4*psi[2])
+        a = [psi[0] - 3 * psi[1] + 4 * psi[2]]
+        a.append(2 * psi[1] - 4 * psi[2])
+        a.append(2 * psi[1] - 4 * psi[2])
+        a.append(-psi[1] + 4 * psi[2])
         self.a = a
 
     def solve(self, u, u_hat, dt, trange):
@@ -490,28 +504,30 @@ class ETDRK4(IntegratorBase):
             trange : two-tuple
                 Time and end time
         """
-        if self.a is None or abs(self.params['dt']-dt) > 1e-12:
+        if self.a is None or abs(self.params["dt"] - dt) > 1e-12:
             self.setup(dt)
         t, end_time = trange
         tstep = 0
-        while t < end_time-1e-8:
+        while t < end_time - 1e-8:
             t += dt
             tstep += 1
 
-            self.U_hat0[:] = u_hat*self.ehL_h
-            self.U_hat1[:] = u_hat*self.ehL
+            self.U_hat0[:] = u_hat * self.ehL_h
+            self.U_hat1[:] = u_hat * self.ehL
             for rk in range(4):
                 self.dU = self.NonlinearRHS(u, u_hat, self.dU, **self.params)
                 if rk < 2:
-                    u_hat[:] = self.U_hat0 + self.b[rk]*dt*self.psi[3]*self.dU
+                    u_hat[:] = self.U_hat0 + self.b[rk] * dt * self.psi[3] * self.dU
                 elif rk == 2:
-                    u_hat[:] = self.ehL_h*self.V2 + self.b[rk]*dt*self.psi[3]*(2*self.dU-self.dU0)
+                    u_hat[:] = self.ehL_h * self.V2 + self.b[rk] * dt * self.psi[3] * (
+                        2 * self.dU - self.dU0
+                    )
 
                 if rk == 0:
                     self.dU0[:] = self.dU
                     self.V2[:] = u_hat
 
-                self.U_hat1 += self.a[rk]*dt*self.dU
+                self.U_hat1 += self.a[rk] * dt * self.dU
             u_hat[:] = self.U_hat1
             self.update(u, u_hat, t, tstep, **self.params)
         return u_hat
@@ -532,21 +548,18 @@ class RK4(IntegratorBase):
         params : dictionary
             Any relevant keyword arguments
     """
-    def __init__(self, T,
-                 L=None,
-                 N=None,
-                 update=None,
-                 **params):
+
+    def __init__(self, T, L=None, N=None, update=None, **params):
         IntegratorBase.__init__(self, T, L=L, N=N, update=update, **params)
         self.U_hat0 = Function(T)
         self.U_hat1 = Function(T)
         self.dU = Function(T)
-        self.a = np.array([1./6., 1./3., 1./3., 1./6.])
-        self.b = np.array([0.5, 0.5, 1.])
+        self.a = np.array([1.0 / 6.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0])
+        self.b = np.array([0.5, 0.5, 1.0])
 
     def setup(self, dt):
         """Set up RK4 ODE solver"""
-        self.params['dt'] = dt
+        self.params["dt"] = dt
 
     def solve(self, u, u_hat, dt, trange):
         """Integrate forward in end_time
@@ -562,7 +575,7 @@ class RK4(IntegratorBase):
             trange : two-tuple
                 Time and end time
         """
-        if self.a is None or abs(self.params['dt']-dt) > 1e-12:
+        if self.a is None or abs(self.params["dt"] - dt) > 1e-12:
             self.setup(dt)
         t, end_time = trange
         tstep = 0
@@ -584,18 +597,18 @@ class RK4(IntegratorBase):
             L.simplify_diagonal_matrices()
             L = L.scale
 
-        while t < end_time-1e-8:
+        while t < end_time - 1e-8:
             t += dt
             tstep += 1
             self.U_hat0[:] = self.U_hat1[:] = u_hat
             for rk in range(4):
                 dU = self.NonlinearRHS(u, u_hat, self.dU, **self.params)
                 if isinstance(L, np.ndarray):
-                    dU += L*u_hat
+                    dU += L * u_hat
                 if rk < 3:
-                    u_hat[:] = self.U_hat0 + self.b[rk]*dt*dU
-                self.U_hat1 += self.a[rk]*dt*dU
-            u_hat[:] = self. U_hat1
+                    u_hat[:] = self.U_hat0 + self.b[rk] * dt * dU
+                self.U_hat1 += self.a[rk] * dt * dU
+            u_hat[:] = self.U_hat1
             self.update(u, u_hat, t, tstep, **self.params)
         return u_hat
 
@@ -628,7 +641,8 @@ class IMEXRK3:
     solver : Linear solver, optional
     name : str, optional
     """
-    def __init__(self, v, u, L, N, dt, solver=None, name='U-equation', latex=None):
+
+    def __init__(self, v, u, L, N, dt, solver=None, name="U-equation", latex=None):
         self.v = v
         self.u = u if isinstance(u, Expr) else Expr(u)
         self.u_ = self.u.basis()
@@ -643,7 +657,7 @@ class IMEXRK3:
             elif len(T.get_nondiagonal_axes().ndim) == 1:
                 self._solver = la.SolverGeneric1ND
             elif len(T.get_nondiagonal_axes().ndim) == 2:
-               self._solver = la.SolverGeneric2ND
+                self._solver = la.SolverGeneric2ND
             else:
                 raise NotImplementedError
 
@@ -655,7 +669,7 @@ class IMEXRK3:
         W = CompositeSpace([T, T])
         self.rhs = Function(W).v
         self.mask = None
-        if hasattr(T, 'get_mask_nyquist'):
+        if hasattr(T, "get_mask_nyquist"):
             self.mask = T.get_mask_nyquist()
 
     @classmethod
@@ -663,9 +677,9 @@ class IMEXRK3:
         return 3
 
     def stages(self):
-        a = (8./15., 5./12., 3./4.)
-        b = (0.0, -17./60., -5./12.)
-        c = (0.0, 8./15., 2./3., 1)
+        a = (8.0 / 15.0, 5.0 / 12.0, 3.0 / 4.0)
+        b = (0.0, -17.0 / 60.0, -5.0 / 12.0)
+        c = (0.0, 8.0 / 15.0, 2.0 / 3.0, 1)
         return a, b, c
 
     def assemble(self):
@@ -676,20 +690,24 @@ class IMEXRK3:
         L1 = self.L(ul)
         L2 = self.L(self.u)
         for rk in range(len(a)):
-            mats = inner(self.v, ul - (a[rk]+b[rk])*dt/2*L1)
+            mats = inner(self.v, ul - (a[rk] + b[rk]) * dt / 2 * L1)
             self.solvers.append(self._solver(mats))
-            self.linear_rhs.append(Inner(self.v, self.u + (a[rk]+b[rk])*dt/2*L2))
+            self.linear_rhs.append(
+                Inner(self.v, self.u + (a[rk] + b[rk]) * dt / 2 * L2)
+            )
         if isinstance(self.N, (Expr, Function)):
             self.nonlinear_rhs = Inner(self.v, self.N)
         elif isinstance(self.N, list):
-            self.nonlinear_rhs = sum([Inner(self.v, f) for f in self.N[1:]], start=Inner(self.v, self.N[0]))
+            self.nonlinear_rhs = sum(
+                [Inner(self.v, f) for f in self.N[1:]], start=Inner(self.v, self.N[0])
+            )
         else:
-            raise RuntimeError('Wrong type of nonlinear expression')
+            raise RuntimeError("Wrong type of nonlinear expression")
 
     def compute_rhs(self, rk=0):
         a, b, _ = self.stages()
         w0 = self.nonlinear_rhs()
-        self.rhs[1] = self.dt*(a[rk]*w0+b[rk]*self.rhs[0])
+        self.rhs[1] = self.dt * (a[rk] * w0 + b[rk] * self.rhs[0])
         self.rhs[1] += self.linear_rhs[rk]()
         self.rhs[0] = w0
         if self.mask is not None:
@@ -698,6 +716,7 @@ class IMEXRK3:
 
     def solve_step(self, rk):
         return self.solvers[rk](self.rhs[-1], self.u_)
+
 
 class PDEIMEXRK:
     r"""Solve partial differential equations of the form
@@ -736,7 +755,8 @@ class PDEIMEXRK:
     latex : str, optional
         optional representation of the equation to solve
     """
-    def __init__(self, v, u, L, N, dt, solver=None, name='U-equation', latex=None):
+
+    def __init__(self, v, u, L, N, dt, solver=None, name="U-equation", latex=None):
         self.v = v
         self.u = u if isinstance(u, Expr) else Expr(u)
         self.u_ = self.u.basis()
@@ -757,19 +777,19 @@ class PDEIMEXRK:
         self.latex = latex
         T = self.T = v.function_space()
         self.rhs = Function(T).v
-        W = CompositeSpace([T]*self.steps())
-        self.Krhs = Function(W).v # nonlinear terms
+        W = CompositeSpace([T] * self.steps())
+        self.Krhs = Function(W).v  # nonlinear terms
         if self.steps() == 1 and self.Krhs.ndim == 1:
             self.Krhs = np.expand_dims(self.Krhs, 0)
 
         if self.steps() > 1:
-            WL = CompositeSpace([T]*(self.steps()-1))
-            self.Lrhs = Function(WL).v # linear terms
+            WL = CompositeSpace([T] * (self.steps() - 1))
+            self.Lrhs = Function(WL).v  # linear terms
             if self.steps() == 2 and self.Lrhs.ndim == 1:
                 self.Lrhs = np.expand_dims(self.Lrhs, 0)
 
         self.mask = None
-        if hasattr(T, 'get_mask_nyquist'):
+        if hasattr(T, "get_mask_nyquist"):
             self.mask = T.get_mask_nyquist()
 
     @classmethod
@@ -784,29 +804,31 @@ class PDEIMEXRK:
         dt = self.dt
         ul = copy.copy(self.u)
         ul._basis = TrialFunction(self.u.function_space())
-        mats = inner(self.v, ul - dt*a[1, 1]*self.L(ul))
+        mats = inner(self.v, ul - dt * a[1, 1] * self.L(ul))
         self.solvers.append(self._solver(mats))
         self.linear_rhs = Inner(self.v, self.L(self.u))
         self.u0_rhs = Inner(self.v, self.u)
         if isinstance(self.N, (Expr, Function)):
             self.nonlinear_rhs = Inner(self.v, self.N)
         elif isinstance(self.N, list):
-            self.nonlinear_rhs = sum([Inner(self.v, f) for f in self.N[1:]], start=Inner(self.v, self.N[0]))
+            self.nonlinear_rhs = sum(
+                [Inner(self.v, f) for f in self.N[1:]], start=Inner(self.v, self.N[0])
+            )
         else:
-            raise RuntimeError('Wrong type of nonlinear expression')
+            raise RuntimeError("Wrong type of nonlinear expression")
 
     def compute_rhs(self, rk=0):
         a, b = self.stages()[:2]
         self.Krhs[rk] = self.nonlinear_rhs()
         if rk == 0:
-            self.u0_rhs() # only at start
+            self.u0_rhs()  # only at start
         self.rhs[:] = self.u0_rhs.output_array
-        for j in range(0, rk+1):
-            self.rhs += self.dt*b[rk+1, j]*self.Krhs[j]
+        for j in range(0, rk + 1):
+            self.rhs += self.dt * b[rk + 1, j] * self.Krhs[j]
         if rk > 0:
-            self.Lrhs[rk-1] = self.linear_rhs()
+            self.Lrhs[rk - 1] = self.linear_rhs()
             for j in range(0, rk):
-                self.rhs += self.dt*a[rk+1, j+1]*self.Lrhs[j]
+                self.rhs += self.dt * a[rk + 1, j + 1] * self.Lrhs[j]
 
         if self.mask is not None:
             self.T.mask_nyquist(self.rhs, self.mask)
@@ -816,77 +838,68 @@ class PDEIMEXRK:
         # only one solver since the diagonal of a is constant
         return self.solvers[0](self.rhs, self.u_)
 
-class IMEXRK011(PDEIMEXRK):
 
+class IMEXRK011(PDEIMEXRK):
     @classmethod
     def steps(cls):
         return 1
 
     def stages(self):
-        a = np.array([
-            [0, 0],
-            [0, 0]])
-        b = np.array([
-            [0, 0],
-            [1, 0]])
+        a = np.array([[0, 0], [0, 0]])
+        b = np.array([[0, 0], [1, 0]])
         c = (1, 0)
         return a, b, c
 
 
 class IMEXRK111(PDEIMEXRK):
-
     @classmethod
     def steps(cls):
         return 1
 
     def stages(self):
-        a = np.array([
-            [0, 0],
-            [0, 1]])
-        b = np.array([
-            [0, 0],
-            [1, 0]])
+        a = np.array([[0, 0], [0, 1]])
+        b = np.array([[0, 0], [1, 0]])
         c = (0, 1)
         return a, b, c
 
-class IMEXRK222(PDEIMEXRK):
 
+class IMEXRK222(PDEIMEXRK):
     @classmethod
     def steps(cls):
         return 2
 
     def stages(self):
-        gamma = (2-np.sqrt(2))/2
-        delta = 1-1/(2*gamma)
-        a = np.array([
-            [0, 0, 0],
-            [0, gamma, 0],
-            [0, 1-gamma, gamma]])
-        b = np.array([
-            [0, 0, 0],
-            [gamma, 0, 0],
-            [delta, 1-delta, 0]])
+        gamma = (2 - np.sqrt(2)) / 2
+        delta = 1 - 1 / (2 * gamma)
+        a = np.array([[0, 0, 0], [0, gamma, 0], [0, 1 - gamma, gamma]])
+        b = np.array([[0, 0, 0], [gamma, 0, 0], [delta, 1 - delta, 0]])
         c = (0, gamma, 1)
         return a, b, c
 
-class IMEXRK443(PDEIMEXRK):
 
+class IMEXRK443(PDEIMEXRK):
     @classmethod
     def steps(cls):
         return 4
 
     def stages(self):
-        a = np.array([
-            [0, 0, 0, 0, 0],
-            [0, 1/2, 0, 0, 0],
-            [0, 1/6, 1/2, 0, 0],
-            [0, -1/2, 1/2, 1/2, 0],
-            [0, 3/2, -3/2, 1/2, 1/2]])
-        b = np.array([
-            [0, 0, 0, 0, 0],
-            [1/2, 0, 0, 0, 0],
-            [11/18, 1/18, 0, 0, 0],
-            [5/6, -5/6, 1/2, 0, 0],
-            [1/4, 7/4, 3/4, -7/4, 0]])
-        c = (0, 1/2, 2/3, 1/2, 1)
+        a = np.array(
+            [
+                [0, 0, 0, 0, 0],
+                [0, 1 / 2, 0, 0, 0],
+                [0, 1 / 6, 1 / 2, 0, 0],
+                [0, -1 / 2, 1 / 2, 1 / 2, 0],
+                [0, 3 / 2, -3 / 2, 1 / 2, 1 / 2],
+            ]
+        )
+        b = np.array(
+            [
+                [0, 0, 0, 0, 0],
+                [1 / 2, 0, 0, 0, 0],
+                [11 / 18, 1 / 18, 0, 0, 0],
+                [5 / 6, -5 / 6, 1 / 2, 0, 0],
+                [1 / 4, 7 / 4, 3 / 4, -7 / 4, 0],
+            ]
+        )
+        c = (0, 1 / 2, 2 / 3, 1 / 2, 1)
         return a, b, c
