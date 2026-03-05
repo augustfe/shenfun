@@ -380,10 +380,15 @@ class ETD(IntegratorBase):
         hL = L * dt
         self.ehL = np.exp(hL)
         M = 50
-        psi = self.psi = np.zeros(hL.shape, dtype=float)
+        use_real_coeffs = not np.iscomplexobj(hL)
+        psi = self.psi = np.zeros(hL.shape, dtype=float if use_real_coeffs else complex)
+        # Compute whole contour integral if complex, otherwise compute only real part,
+        # which is all that is needed for real coefficients
+        angle = np.pi if use_real_coeffs else 2 * np.pi
         for k in range(1, M + 1):
-            ll = hL + np.exp(np.pi * 1j * (k - 0.5) / M)
-            psi += ((np.exp(ll) - 1.0) / ll).real
+            ll = hL + np.exp(angle * 1j * (k - 0.5) / M)
+            value = (np.exp(ll) - 1.0) / ll
+            psi += value.real if use_real_coeffs else value
         psi /= M
 
     def solve(self, u, u_hat, dt, trange):
@@ -439,7 +444,7 @@ class ETDRK4(IntegratorBase):
         self.dU = Function(T)
         self.dU0 = Function(T)
         self.V2 = Function(T)
-        self.psi = np.zeros((4,) + self.U_hat0.shape, dtype=float)
+        self.psi = None
         self.a = None
         self.b = [0.5, 0.5, 0.5]
         self.ehL = None
@@ -474,14 +479,20 @@ class ETDRK4(IntegratorBase):
         self.ehL = np.exp(hL)
         self.ehL_h = np.exp(hL / 2.0)
         M = 50
-        psi = self.psi = np.zeros((4,) + hL.shape, dtype=float)
+        use_real_coeffs = not np.iscomplexobj(hL)
+        dtype = float if use_real_coeffs else complex
+        correct_type = lambda x: x.real if use_real_coeffs else x
+        psi = self.psi = np.zeros((4,) + hL.shape, dtype=dtype)
+        # Compute full contour integral if complex, otherwise use symmetry to reduce to
+        # half the contour and get real coefficients
+        angle = np.pi if use_real_coeffs else 2 * np.pi
         for k in range(1, M + 1):
-            ll = hL + np.exp(np.pi * 1j * (k - 0.5) / M)
-            psi[0] += ((np.exp(ll) - 1.0) / ll).real
-            psi[1] += ((np.exp(ll) - ll - 1.0) / ll**2).real
-            psi[2] += ((np.exp(ll) - 0.5 * ll**2 - ll - 1.0) / ll**3).real
-            ll2 = hL / 2.0 + np.exp(np.pi * 1j * (k - 0.5) / M)
-            psi[3] += ((np.exp(ll2) - 1.0) / (ll2)).real
+            ll = hL + np.exp(angle * 1j * (k - 0.5) / M)
+            psi[0] += correct_type((np.exp(ll) - 1.0) / ll)
+            psi[1] += correct_type((np.exp(ll) - ll - 1.0) / ll**2)
+            psi[2] += correct_type((np.exp(ll) - 0.5 * ll**2 - ll - 1.0) / ll**3)
+            ll2 = hL / 2.0 + np.exp(angle * 1j * (k - 0.5) / M)
+            psi[3] += correct_type((np.exp(ll2) - 1.0) / ll2)
 
         psi /= M
         a = [psi[0] - 3 * psi[1] + 4 * psi[2]]
