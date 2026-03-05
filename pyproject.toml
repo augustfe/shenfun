@@ -1,3 +1,55 @@
 [build-system]
-requires = ["setuptools >= 42", "numpy", "cython >= 0.29.32"]
+requires = ["setuptools>=69", "wheel", "numpy", "cython>=0.29.32"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "shenfun"
+dynamic = ["version"]
+description = "Shenfun -- Automated Spectral-Galerkin framework"
+readme = "README.rst"
+authors = [{ name = "Mikael Mortensen", email = "mikaem@math.uio.no" }]
+requires-python = ">=3.10"
+license = { text = "BSD-3-Clause" }
+dependencies = [
+    "mpi4py-fft",
+    "mpi4py",
+    "cython",
+    "numpy",
+    "scipy",
+    "sympy>=1.14.0",
+    "matplotlib>=3.10.8",
+    "numba>=0.64.0",
+    "pyyaml>=6.0.3",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Cython",
+    "License :: OSI Approved :: BSD License",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/spectralDNS/shenfun"
+Repository = "https://github.com/spectralDNS/shenfun"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["shenfun*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "shenfun.__version__" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "setuptools>=82.0.0",
+]
